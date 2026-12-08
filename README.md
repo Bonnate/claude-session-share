@@ -75,3 +75,10 @@ ClaudeSessionMove.exe --cli names [--root <...\claude-code-sessions>] [--config 
 ## Development
 
 Source is in `app/` (Go, standard library only). `app/build.ps1` runs vet and tests, makes the three builds and the zip.
+
+## More tools
+
+- [Web Pilot](https://github.com/Bonnate/web-pilot): let AI coding agents use your own logged-in Chrome (MCP + extension)
+- [Claude Account Switcher](https://github.com/Bonnate/claude-account-tray): switch Claude desktop and Claude Code accounts from the tray
+- [Antigravity Account Manager](https://github.com/Bonnate/antigravity-account-tray): manage Antigravity IDE and CLI accounts
+- [Instagram Downloader](https://github.com/Bonnate/instagram-downloader): library, CLI and MCP server
