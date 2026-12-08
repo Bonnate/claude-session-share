@@ -1,0 +1,10 @@
+# Local data: accounts, sessions, logs
+accounts.json
+state.json
+*.log
+backup/
+
+# Build output
+*.exe
+*.zip
+app/dist/

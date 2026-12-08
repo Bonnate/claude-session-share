@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Session Move</title>
+<style>
+:root {
+  --bg: #f6f6f4; --panel: #fff; --fg: #1f1f1d; --muted: #6b6b66; --line: #dcdcd6;
+  --accent: #c15f3c; --accent-fg: #fff; --hover: #f0efea; --warn: #b3261e; --ok: #2d7a46; --badge: #e8e6df;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1a; --panel: #262624; --fg: #ecece8; --muted: #9a9a93; --line: #3a3a36;
+    --accent: #d97757; --accent-fg: #1c1c1a; --hover: #30302d; --warn: #f2877f; --ok: #6cc38a; --badge: #3a3a36;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 13px/1.4 system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; display: flex; flex-direction: column; }
+button, select, input { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--hover); }
+button:disabled { opacity: .45; cursor: default; }
+button.danger { color: var(--warn); }
+select, input[type=search] { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.top { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.top .root { flex: 1; min-width: 0; }
+.top select.root { width: 100%; }
+.top .path { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr); gap: 10px; padding: 10px 12px; }
+.pane { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.pane h2 { margin: 0; padding: 8px 10px 0; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .04em; }
+.acct { display: flex; gap: 6px; padding: 6px 10px; align-items: center; }
+.acct select { flex: 1; min-width: 0; }
+.tools { display: flex; gap: 10px; padding: 0 10px 6px; align-items: center; flex-wrap: wrap; }
+.tools input[type=search] { flex: 1; min-width: 100px; }
+.tools label { white-space: nowrap; color: var(--muted); display: flex; gap: 4px; align-items: center; }
+.list { flex: 1; overflow: auto; border-top: 1px solid var(--line); }
+.row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); align-items: start; }
+.row.ro { grid-template-columns: minmax(0, 1fr) auto; }
+.row:hover { background: var(--hover); }
+.row .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .m { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; grid-column: 2; }
+.row.ro .m { grid-column: 1; }
+.row .d { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.row input { margin: 2px 0 0; }
+.badge { background: var(--badge); color: var(--muted); border-radius: 4px; padding: 0 5px; font-size: 11px; margin-left: 6px; white-space: nowrap; }
+.badge.out { color: var(--warn); }
+.row.gone { opacity: .55; }
+.row.gone .t { text-decoration: line-through; }
+.empty { padding: 16px; color: var(--muted); }
+.mid { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 10px; }
+.mid .go { background: var(--accent); color: var(--accent-fg); border: 0; font-size: 15px; font-weight: 700; padding: 14px 6px; border-radius: 8px; }
+.mid .go:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.mid label { display: flex; gap: 4px; align-items: center; justify-content: center; color: var(--muted); }
+.foot { padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel); min-height: 34px; display: flex; gap: 12px; align-items: center; }
+.foot .s { flex: 1; }
+.foot .s.err { color: var(--warn); }
+.foot .s.ok { color: var(--ok); }
+.foot .hint { color: var(--muted); }
+
+dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 0; width: min(920px, 94vw); max-height: 90vh; }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+.dbody { padding: 14px 16px; overflow: auto; max-height: calc(90vh - 60px); }
+.dbody h3 { margin: 0 0 8px; font-size: 15px; }
+.dbody h4 { margin: 14px 0 6px; font-size: 13px; }
+.dfoot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
+.dfoot .grow { flex: 1; color: var(--muted); }
+.dfoot input[type=text] { width: 70px; padding: 4px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 700; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.card .ct { font-weight: 600; margin-bottom: 4px; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.side { background: var(--hover); border-radius: 6px; padding: 6px 8px; font-size: 12px; overflow-wrap: anywhere; }
+.side + .side { margin-top: 4px; }
+.side .ln { color: var(--muted); }
+.side .ln b { color: var(--fg); font-weight: 600; }
+.opts { display: flex; gap: 14px; margin-top: 6px; flex-wrap: wrap; }
+.opts label { display: flex; gap: 4px; align-items: center; }
+.opts label.off { color: var(--muted); }
+.warn { color: var(--warn); }
+.rrow { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); align-items: center; }
+.rrow.live { opacity: .6; }
+.runrow { display: flex; gap: 10px; align-items: center; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+.runrow .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lines { white-space: pre-wrap; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="root" id="rootBox"></div>
+  <button id="undo">Undo</button>
+  <button id="refresh">Refresh</button>
+  <button id="quit">Quit</button>
+</div>
+<div class="main">
+  <section class="pane">
+    <h2>FROM</h2>
+    <div class="acct">
+      <select id="fromSel"></select>
+      <button id="fromRename">Name</button>
+      <button id="fromDel" class="danger">Delete account</button>
+    </div>
+    <div class="tools">
+      <input type="search" id="q" placeholder="Search">
+      <label><input type="checkbox" id="all">Select all</label>
+      <label><input type="checkbox" id="onlyNew">Only missing in To</label>
+    </div>
+    <div class="list" id="fromList"></div>
+  </section>
+  <div class="mid">
+    <button class="go" id="go">Move →</button>
+    <label><input type="checkbox" id="rm">Remove from From</label>
+    <label title="Leaves only the selected sessions in To (you review the list to be removed and type its count)"><input type="checkbox" id="clear">Move house</label>
+  </div>
+  <section class="pane">
+    <h2>TO</h2>
+    <div class="acct">
+      <select id="toSel"></select>
+      <button id="toRename">Name</button>
+      <button id="toDel" class="danger">Delete account</button>
+    </div>
+    <div class="tools"><span id="toInfo" style="color:var(--muted)"></span></div>
+    <div class="list" id="toList"></div>
+  </section>
+</div>
+<dialog id="dlg"><div class="dbody" id="dlgBody"></div><div class="dfoot" id="dlgFoot"></div></dialog>
+<div class="foot"><span class="s" id="status"></span><span class="hint" id="hint"></span></div>
+
+<script>
+"use strict";
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const $ = (id) => document.getElementById(id);
+const S = { roots: [], root: "", current: "", accounts: [], from: "", to: "", fromSessions: [], toSessions: [], picked: new Set(), busy: false };
+
+async function api(path, body) {
+  const opt = { headers: { "X-Token": TOKEN } };
+  if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+
+function setStatus(msg, kind, hint) {
+  const s = $("status");
+  s.textContent = msg || "";
+  s.className = "s" + (kind ? " " + kind : "");
+  $("hint").textContent = hint || "";
+}
+
+function acctLabel(a) {
+  let l = (a.name || "Unnamed") + " (" + a.short + ") · " + a.count;
+  if (a.current) l = "★ " + l + " · logged in";
+  return l;
+}
+function acctById(id) { return S.accounts.find((a) => a.id === id); }
+const SHORT_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+function fmtDate(ms) { return SHORT_DATE.format(new Date(ms)); }
+function nSessions(n) { return n + (n === 1 ? " session" : " sessions"); }
+
+function fillSelect(sel, value) {
+  sel.textContent = "";
+  for (const a of S.accounts) {
+    const o = document.createElement("option");
+    o.value = a.id; o.textContent = acctLabel(a);
+    sel.appendChild(o);
+  }
+  sel.value = value;
+}
+
+function renderRoot() {
+  const box = $("rootBox");
+  box.textContent = "";
+  if (S.roots.length > 1) {
+    const sel = document.createElement("select");
+    sel.className = "root";
+    for (const r of S.roots) { const o = document.createElement("option"); o.value = r; o.textContent = r; sel.appendChild(o); }
+    sel.value = S.root;
+    sel.onchange = () => { S.from = ""; S.to = ""; load(sel.value); };
+    box.appendChild(sel);
+  } else {
+    const sp = document.createElement("div");
+    sp.className = "path"; sp.textContent = S.root || "No session folder"; sp.title = S.root;
+    box.appendChild(sp);
+  }
+}
+
+function pickDefaults() {
+  const ids = S.accounts.map((a) => a.id);
+  if (!ids.includes(S.to)) S.to = ids.includes(S.current) ? S.current : (ids[0] || "");
+  if (!ids.includes(S.from) || S.from === S.to) {
+    const c = S.accounts.filter((a) => a.id !== S.to).sort((a, b) => b.count - a.count)[0];
+    S.from = c ? c.id : "";
+  }
+}
+
+async function load(root) {
+  try {
+    const st = await api("/api/state" + (root ? "?root=" + encodeURIComponent(root) : ""));
+    S.roots = st.roots; S.root = st.root; S.current = st.current || ""; S.accounts = st.accounts;
+  } catch (e) { setStatus(e.message, "err"); return; }
+  renderRoot();
+  pickDefaults();
+  fillSelect($("fromSel"), S.from);
+  fillSelect($("toSel"), S.to);
+  await loadSessions();
+}
+
+async function loadSessions() {
+  const get = async (id) => id ? (await api("/api/sessions?root=" + encodeURIComponent(S.root) + "&account=" + id)).sessions : [];
+  try {
+    [S.fromSessions, S.toSessions] = await Promise.all([get(S.from), get(S.to)]);
+  } catch (e) { setStatus(e.message, "err"); return; }
+  const have = new Set(S.fromSessions.map((s) => s.id));
+  for (const id of [...S.picked]) if (!have.has(id)) S.picked.delete(id);
+  render();
+}
+
+function visibleFrom() {
+  const q = $("q").value.trim().toLowerCase();
+  const inTo = new Set(S.toSessions.map((s) => s.id));
+  const only = $("onlyNew").checked;
+  return S.fromSessions.filter((s) => {
+    if (only && inTo.has(s.id)) return false;
+    return !q || s.title.toLowerCase().includes(q) || s.cwd.toLowerCase().includes(q);
+  });
+}
+
+function mkRow(s, opts) {
+  const row = document.createElement("div");
+  row.className = "row" + (opts.check ? "" : " ro");
+  if (opts.check) {
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = S.picked.has(s.id);
+    cb.onchange = () => { cb.checked ? S.picked.add(s.id) : S.picked.delete(s.id); updateControls(); };
+    row.appendChild(cb);
+  }
+  const t = document.createElement("div");
+  t.className = "t"; t.textContent = s.title; t.title = s.title;
+  if (opts.badge) { const b = document.createElement("span"); b.className = "badge"; b.textContent = "in To"; t.appendChild(b); }
+  if (opts.gone) { const b = document.createElement("span"); b.className = "badge out"; b.textContent = "removed"; t.appendChild(b); }
+  row.appendChild(t);
+  const d = document.createElement("div");
+  d.className = "d"; d.textContent = fmtDate(s.last);
+  row.appendChild(d);
+  const m = document.createElement("div");
+  m.className = "m"; m.textContent = s.cwd || ""; m.title = s.cwd || "";
+  row.appendChild(m);
+  if (opts.check) row.addEventListener("click", (e) => { if (e.target.tagName !== "INPUT") row.querySelector("input").click(); });
+  return row;
+}
+
+function render() {
+  const inTo = new Set(S.toSessions.map((s) => s.id));
+  const fl = $("fromList"); fl.textContent = "";
+  const vis = visibleFrom();
+  if (!vis.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No sessions"; fl.appendChild(e); }
+  for (const s of vis) fl.appendChild(mkRow(s, { check: true, badge: inTo.has(s.id) }));
+  updateControls();
+}
+
+function goneIds() {
+  if (!$("clear").checked) return new Set();
+  return new Set(S.toSessions.filter((s) => !S.picked.has(s.id)).map((s) => s.id));
+}
+
+function renderTo() {
+  const gone = goneIds();
+  const tl = $("toList"); tl.textContent = "";
+  if (!S.toSessions.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No sessions"; tl.appendChild(e); }
+  for (const s of S.toSessions) {
+    const row = mkRow(s, { check: false, gone: gone.has(s.id) });
+    if (gone.has(s.id)) row.classList.add("gone");
+    tl.appendChild(row);
+  }
+  $("toInfo").textContent = nSessions(S.toSessions.length) + ($("clear").checked ? " · move house removes " + gone.size : "");
+}
+
+function updateControls() {
+  renderTo();
+  const vis = visibleFrom();
+  const n = vis.filter((s) => S.picked.has(s.id)).length;
+  $("all").checked = vis.length > 0 && n === vis.length;
+  const sameAcct = !S.from || S.from === S.to;
+  $("go").disabled = S.busy || sameAcct || S.picked.size === 0;
+  const verb = $("clear").checked ? "Move house" : "Move";
+  $("go").textContent = S.picked.size ? verb + " → (" + S.picked.size + ")" : verb + " →";
+  for (const [btn, id] of [["fromRename", S.from], ["fromDel", S.from], ["toRename", S.to], ["toDel", S.to]]) {
+    $(btn).disabled = !id || (btn.endsWith("Del") && id === S.current);
+    if (btn.endsWith("Del") && id === S.current) $(btn).title = "The logged-in account cannot be deleted";
+    else $(btn).title = "";
+  }
+}
+
+function onAccountChange() {
+  S.from = $("fromSel").value; S.to = $("toSel").value; S.picked.clear();
+  if (S.from === S.to) setStatus("From and To are the same", "err"); else setStatus("");
+  loadSessions();
+}
+$("fromSel").onchange = onAccountChange;
+$("toSel").onchange = onAccountChange;
+$("q").oninput = render;
+$("onlyNew").onchange = render;
+$("clear").onchange = () => { if ($("clear").checked) $("rm").checked = true; updateControls(); };
+$("all").onchange = () => {
+  for (const s of visibleFrom()) $("all").checked ? S.picked.add(s.id) : S.picked.delete(s.id);
+  render();
+};
+$("refresh").onclick = () => { setStatus(""); load(S.root); };
+
+async function rename(id) {
+  const a = acctById(id); if (!a) return;
+  const v = prompt("Name (" + a.short + ")", a.name || "");
+  if (v === null) return;
+  try { await api("/api/rename", { id, name: v }); await load(S.root); setStatus("Name saved", "ok"); }
+  catch (e) { setStatus(e.message, "err"); }
+}
+async function delAcct(id) {
+  const a = acctById(id); if (!a) return;
+  if (a.current) { setStatus("The logged-in account cannot be deleted", "err"); return; }
+  if (!confirm("Delete account\nName: " + (a.name || "Unnamed") + "\nid: " + a.id + "\nSessions: " + a.count + "\n\nThe session folder will be moved to the trash.")) return;
+  try {
+    const r = await api("/api/delete-account", { root: S.root, id });
+    if (S.from === id) S.from = ""; if (S.to === id) S.to = "";
+    await load(S.root);
+    setStatus("Deleted · trash: " + r.trash, "ok");
+  } catch (e) { setStatus(e.message, "err"); }
+}
+$("fromRename").onclick = () => rename(S.from);
+$("toRename").onclick = () => rename(S.to);
+$("fromDel").onclick = () => delAcct(S.from);
+$("toDel").onclick = () => delAcct(S.to);
+
+// ---------- dialogs ----------
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function fmtFull(ms) {
+  if (!ms) return "-";
+  const d = new Date(ms), p = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+function fmtBytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? (n / 1024).toFixed(1) + " KB" : n + " B"; }
+function ln(label, val) { const d = el("div", "ln"); d.append(label + ": "); d.append(el("b", "", val)); return d; }
+function sideBox(label, c) {
+  const d = el("div", "side");
+  d.append(el("b", "", label + (c.org ? " · org " + c.org.slice(0, 8) : "")));
+  d.append(ln("Title", c.title), ln("Last activity", fmtFull(c.last)), ln("transcript id", c.cli || "(none)"));
+  const t = c.transcript || {};
+  d.append(ln("Transcript file", t.exists ? "present · " + fmtBytes(t.size) + " · " + fmtFull(t.mtime) : "missing"));
+  return d;
+}
+
+const dlg = $("dlg");
+function openDlg(build) {
+  return new Promise((resolve) => {
+    let finished = false;
+    const done = (v) => { if (finished) return; finished = true; if (dlg.open) dlg.close(); resolve(v); };
+    dlg.onclose = () => done(null);
+    $("dlgBody").textContent = ""; $("dlgFoot").textContent = "";
+    build($("dlgBody"), $("dlgFoot"), done);
+    dlg.showModal();
+  });
+}
+function radios(name, opts, onPick) {
+  const w = el("div", "opts");
+  for (const o of opts) {
+    const l = el("label", o.off ? "off" : "");
+    const r = document.createElement("input");
+    r.type = "radio"; r.name = name; r.value = o.value; r.checked = !!o.checked; r.disabled = !!o.off;
+    r.onchange = () => onPick(o.value);
+    l.append(r, o.text);
+    if (o.tip) l.title = o.tip;
+    w.append(l);
+  }
+  return w;
+}
+function resultLines(box, r) {
+  const lines = [];
+  for (const k of ["imported"]) for (const i of (r[k] || [])) lines.push("New session: " + i.from.slice(0, 8) + " -> " + i.new.slice(0, 8));
+  for (const n of (r.notes || [])) lines.push(n);
+  for (const e of (r.errors || [])) lines.push("Failed: " + e);
+  if (lines.length) { const d = el("div", "lines", lines.join("\n")); box.append(d); }
+}
+
+// Preview + conflict choices + move-house confirmation. Resolves to {resolve, confirm, force24h} or null.
+function confirmMove(plan, opt) {
+  return openDlg((box, foot, done) => {
+    box.append(el("h3", "", opt.clearTo ? "Confirm move house" : "Confirm move"));
+    const cnt = { new: 0, same: 0, conflict: 0, imported: 0, missing: 0 };
+    for (const it of plan.items) cnt[it.status] = (cnt[it.status] || 0) + 1;
+    box.append(el("div", "", "New copies " + cnt.new + " · already same " + (cnt.same + cnt.imported) + " · conflicts " + cnt.conflict + (cnt.missing ? " · not in From " + cnt.missing : "")));
+    plan.items = plan.items || []; plan.clear = plan.clear || [];
+    const resolve = {};
+    const conflicts = plan.items.filter((i) => i.status === "conflict");
+    if (conflicts.length) {
+      box.append(el("h4", "", "Conflicts: To has the same session id with different content (never merged or overwritten by default)"));
+      for (const it of conflicts) {
+        resolve[it.id] = "new";
+        const c = el("div", "card");
+        c.append(el("div", "ct", it.title + " (" + it.id.slice(0, 8) + ")"));
+        const sides = el("div", "sides");
+        const f = el("div"); f.append(sideBox("From", it.from));
+        const t = el("div"); for (const x of it.to) t.append(sideBox("To", x));
+        sides.append(f, t); c.append(sides);
+        const why = it.toLive ? "in use in To (modified in the last 10 minutes)" : !it.fromNewer ? "From is not newer" : "";
+        c.append(radios("r_" + it.id, [
+          { value: "new", text: "Import as a new session (title ends with \"(imported)\")", checked: true },
+          { value: "overwrite", text: "Overwrite (replaces every organization copy in To)", off: !it.canOverwrite, tip: why },
+          { value: "skip", text: "Skip" },
+        ], (v) => { resolve[it.id] = v; }));
+        if (!it.canOverwrite) c.append(el("div", "ln", "Cannot overwrite: " + why));
+        box.append(c);
+      }
+    }
+    if (opt.removeFrom) {
+      const live = plan.items.filter((i) => i.fromLive);
+      if (live.length) {
+        box.append(el("h4", "warn", "From sessions in use are not removed (modified in the last 10 minutes)"));
+        box.append(el("div", "lines", live.map((i) => i.title + " (" + i.id.slice(0, 8) + ")").join("\n")));
+      }
+    }
+    const force = new Set();
+    let typed = null, countEl = null;
+    const count = () => plan.clear.filter((c) => c.action === "remove" || (c.action === "recent" && force.has(c.id))).length;
+    const ok = el("button", "primary", opt.clearTo ? "Run move house" : "Run");
+    const refresh = () => {
+      if (!opt.clearTo) return;
+      const n = count();
+      countEl.textContent = "Sessions to be removed from To: " + n;
+      ok.disabled = typed.value.trim() !== String(n);
+    };
+    if (opt.clearTo) {
+      box.append(el("h4", "warn", "Sessions to be removed from To (backed up, then marked deleted)"));
+      const list = el("div");
+      for (const c of plan.clear) {
+        const r = el("div", "rrow" + (c.action === "live" ? " live" : ""));
+        if (c.action === "recent") {
+          const cb = document.createElement("input"); cb.type = "checkbox";
+          cb.onchange = () => { cb.checked ? force.add(c.id) : force.delete(c.id); refresh(); };
+          r.append(cb);
+        } else r.append(el("span", "", c.action === "live" ? "-" : "x"));
+        r.append(el("div", "t", c.title + " (" + c.id.slice(0, 8) + ")"));
+        r.append(el("div", "d", fmtFull(c.last) + (c.action === "recent" ? " · active within 24 h: removed only if checked" : c.action === "live" ? " · in use: stays" : "")));
+        list.append(r);
+      }
+      if (!plan.clear.length) list.append(el("div", "empty", "Nothing to remove"));
+      box.append(list);
+      countEl = el("span", "grow");
+      typed = document.createElement("input"); typed.type = "text"; typed.placeholder = "number";
+      typed.oninput = refresh;
+      foot.append(countEl, el("span", "", "Type the number to be removed:"), typed);
+    } else foot.append(el("span", "grow"));
+    const cancel = el("button", "", "Cancel");
+    cancel.onclick = () => done(null);
+    ok.onclick = () => done({ resolve, confirm: opt.clearTo ? count() : null, force24h: [...force] });
+    foot.append(cancel, ok);
+    refresh();
+  });
+}
+
+function showResult(title, r) {
+  return openDlg((box, foot, done) => {
+    box.append(el("h3", "", title));
+    resultLines(box, r);
+    const b = el("button", "primary", "Close"); b.onclick = () => done(null);
+    foot.append(el("span", "grow"), b);
+  });
+}
+
+$("go").onclick = async () => {
+  if (S.busy || S.from === S.to || !S.picked.size) return;
+  const clearTo = $("clear").checked, removeFrom = $("rm").checked;
+  const base = { root: S.root, from: S.from, to: S.to, ids: [...S.picked], removeFrom, clearTo };
+  S.busy = true; updateControls();
+  try {
+    const plan = await api("/api/plan", base);
+    S.busy = false; updateControls();
+    const ans = await confirmMove(plan, { clearTo, removeFrom });
+    if (!ans) return;
+    S.busy = true; updateControls();
+    const r = await api("/api/move", Object.assign({}, base, { resolve: ans.resolve, confirm: ans.confirm, force24h: ans.force24h }));
+    S.picked.clear();
+    if (clearTo) $("clear").checked = false;
+    await load(S.root);
+    let msg = "Moved " + nSessions(r.moved);
+    if (r.skipped) msg += " · already there " + r.skipped;
+    if (r.removed) msg += " · removed " + r.removed;
+    if (r.cleared) msg += " · removed from To " + r.cleared;
+    if (r.notes && r.notes.length) msg += " · skipped " + r.notes.length;
+    if (r.errors && r.errors.length) msg += " · failed " + r.errors.length;
+    const bad = r.errors && r.errors.length;
+    setStatus(msg, bad ? "err" : "ok", S.to === S.current ? "Restart the app to see them" : "They appear when you log in to that account");
+    if ((r.notes && r.notes.length) || bad || (r.imported && r.imported.length)) { S.busy = false; await showResult(msg, r); }
+  } catch (e) { setStatus(e.message, "err"); }
+  S.busy = false; updateControls();
+};
+
+// ---------- undo ----------
+const WHY = { removed: "removed", replaced: "overwritten", undeleted: "deletion mark lifted", restoredover: "overwritten by restore" };
+async function openUndo() {
+  let runs;
+  try { runs = (await api("/api/runs")).runs; } catch (e) { setStatus(e.message, "err"); return; }
+  await openDlg((box, foot, done) => {
+    const close = el("button", "", "Close"); close.onclick = () => done(null);
+    foot.append(el("span", "grow", "Backups are kept · files a restore overwrites are backed up too"), close);
+    const showList = () => {
+      box.textContent = "";
+      box.append(el("h3", "", "Undo: past runs"));
+      if (!runs.length) box.append(el("div", "empty", "No backups"));
+      for (const r of runs) {
+        const row = el("div", "runrow");
+        const info = Object.keys(r.counts).map((k) => (WHY[k] || k) + " " + r.counts[k]).join(" · ");
+        const titles = r.entries.filter((e) => e.title).slice(0, 3).map((e) => e.title).join(", ");
+        const g = el("div", "grow", r.time + " · " + info + (titles ? " · " + titles : ""));
+        g.title = r.entries.map((e) => e.ref).join("\n");
+        const b = el("button", "", "Open");
+        b.onclick = () => showRun(r);
+        row.append(g, b); box.append(row);
+      }
+    };
+    const showRun = async (r) => {
+      let items;
+      try { items = (await api("/api/restore-plan", { root: S.root, key: r.key })).items; } catch (e) { setStatus(e.message, "err"); return; }
+      box.textContent = ""; foot.textContent = "";
+      box.append(el("h3", "", "Restore: " + r.time));
+      const resolve = {};
+      const STAT = { restore: "restore", same: "already same", live: "in use - skipped", skip: "skipped" };
+      for (const it of items) {
+        if (it.status === "conflict") {
+          resolve[it.ref] = "new";
+          const c = el("div", "card");
+          c.append(el("div", "ct", (it.title || it.id.slice(0, 8)) + " · " + (WHY[it.why] || it.why) + " · conflict: the current file differs from the backup"));
+          const sides = el("div", "sides");
+          const a = el("div"); a.append(sideBox("Backup", it.backup));
+          const b = el("div"); b.append(sideBox("Current", it.live));
+          sides.append(a, b); c.append(sides);
+          const why = !it.backupNewer ? "the backup is not newer" : "in use (modified in the last 10 minutes)";
+          c.append(radios("q_" + it.ref, [
+            { value: "new", text: "Import as a new session (\"(imported)\")", checked: true },
+            { value: "overwrite", text: "Overwrite", off: !it.canOverwrite, tip: why },
+            { value: "skip", text: "Skip" },
+          ], (v) => { resolve[it.ref] = v; }));
+          box.append(c);
+        } else {
+          const row = el("div", "rrow" + (it.status === "live" || it.status === "skip" ? " live" : ""));
+          row.append(el("span", "", ""));
+          row.append(el("div", "t", (it.title || it.id.slice(0, 8)) + " · " + (WHY[it.why] || it.why) + (it.tomb ? " · deletion mark goes to the trash" : "") + (it.reason ? " · " + it.reason : "")));
+          row.append(el("div", "d", STAT[it.status] || it.status));
+          box.append(row);
+        }
+      }
+      const back = el("button", "", "Back to list"); back.onclick = () => { foot.textContent = ""; foot.append(el("span", "grow"), close); showList(); };
+      const go = el("button", "primary", "Run restore");
+      go.onclick = async () => {
+        go.disabled = true;
+        try {
+          const res = await api("/api/restore", { root: S.root, key: r.key, resolve });
+          box.textContent = "";
+          box.append(el("h3", "", "Restored " + res.restored + " · deletion marks trashed " + res.trashed + " · new sessions " + res.imported + " · skipped " + res.skipped));
+          resultLines(box, res);
+          foot.textContent = ""; foot.append(el("span", "grow"), close);
+          await load(S.root);
+        } catch (e) { box.append(el("div", "warn", e.message)); go.disabled = false; }
+      };
+      foot.append(el("span", "grow"), back, go);
+    };
+    showList();
+  });
+}
+$("undo").onclick = openUndo;
+
+$("quit").onclick = async () => {
+  try { await api("/api/quit", {}); } catch (e) {}
+  document.body.textContent = "Closed";
+  setTimeout(() => window.close(), 100);
+};
+
+// Heartbeat from a worker so background-tab timer throttling cannot stop it.
+(function heartbeat() {
+  const url = location.origin + "/api/ping";
+  const src = "const u=" + JSON.stringify(url) + ",t=" + JSON.stringify(TOKEN) +
+    ";function p(){fetch(u,{method:'POST',headers:{'X-Token':t}}).catch(()=>{})}p();setInterval(p,5000);";
+  try { new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" }))); }
+  catch (e) {
+    const p = () => fetch(url, { method: "POST", headers: { "X-Token": TOKEN } }).catch(() => {});
+    p(); setInterval(p, 5000);
+  }
+})();
+
+load("");
+</script>
+</body>
+</html>
